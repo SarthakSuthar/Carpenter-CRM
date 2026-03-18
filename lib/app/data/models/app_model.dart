@@ -12,7 +12,6 @@ class Item {
     required this.rate,
   });
 
-  // Convert DB Map to Object
   factory Item.fromMap(Map<String, dynamic> map) {
     return Item(
       id: map['id'] as int?,
@@ -22,45 +21,49 @@ class Item {
     );
   }
 
-  // Convert Object to Map (for seeding/inserting items)
   Map<String, dynamic> toMap() {
     return {'id': id, 'name': name, 'measurement': measurement, 'rate': rate};
   }
 }
 
-// 2. The Cart Item (Helper for the Order)
-// This doesn't map 1:1 to a table, but represents the 'order_line_items' logic
+// 2. The Cart Item
 class CartItem {
-  final int itemId;
-  final String? itemName; // Optional: purely for UI display after fetching
-  final int quantity;
-  final double rate; // The rate at the moment of sale
+  int itemId;
+  String? itemName; // Clean Name (e.g., "Kitchen")
+  String unitDetails; // Specs (e.g., "(30x40) x 2")
+  double quantity;
+  double rate;
 
   CartItem({
     required this.itemId,
     this.itemName,
+    this.unitDetails = "",
     required this.quantity,
     required this.rate,
   });
 
-  double get totalAmount => rate * quantity;
+  double get totalAmount => (quantity * rate).toDouble();
 
-  // Convert to Map for insertion into 'order_line_items'
+  // Helper for UI/PDF
+  String get fullName =>
+      unitDetails.isEmpty ? (itemName ?? "") : "$itemName $unitDetails";
+
   Map<String, dynamic> toMap(int orderId) {
     return {
       'order_id': orderId,
       'item_id': itemId,
       'quantity': quantity,
-      'amount': totalAmount, // Snapshot of value
+      'amount': totalAmount,
+      'description': unitDetails,
     };
   }
 }
 
-// 3. The Full Order (Composite Object)
+// 3. The Full Order
 class FullOrder {
   final int? id;
   final String customerName;
-  final int? createdAt; // Stored as millis
+  final int? createdAt;
   final List<String> notes;
   final List<CartItem> items;
 
@@ -72,6 +75,6 @@ class FullOrder {
     required this.items,
   });
 
-  // Helper to calculate grand total of the order
-  double get grandTotal => items.fold(0, (sum, item) => sum + item.totalAmount);
+  double get grandTotal =>
+      items.fold(0.0, (sum, item) => sum + item.totalAmount);
 }

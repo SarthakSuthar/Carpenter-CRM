@@ -1,4 +1,4 @@
-import 'package:carpenter_crm/app/data/models/app_model.dart'; // Ensure this matches your actual file name
+import 'package:carpenter_crm/app/data/models/app_model.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 
@@ -20,18 +20,17 @@ class DatabaseService {
 
     return await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onConfigure: _onConfigure,
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
   }
 
-  // Enable Foreign Keys
   Future<void> _onConfigure(Database db) async {
     await db.execute('PRAGMA foreign_keys = ON');
   }
 
-  // Create the 4 Tables
   Future<void> _onCreate(Database db, int version) async {
     // 1. Items
     await db.execute('''
@@ -52,7 +51,7 @@ class DatabaseService {
       )
     ''');
 
-    // 3. Notes (Child of Orders)
+    // 3. Notes
     await db.execute('''
       CREATE TABLE order_notes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -62,45 +61,26 @@ class DatabaseService {
       )
     ''');
 
-    // 4. Line Items (Child of Orders + Link to Items)
+    // 4. Line Items
     await db.execute('''
       CREATE TABLE order_line_items (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         order_id INTEGER NOT NULL,
         item_id INTEGER NOT NULL,
-        quantity INTEGER NOT NULL,
+        quantity REAL NOT NULL,
+        rate REAL,
         amount REAL NOT NULL,
+        description TEXT,
         FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE,
         FOREIGN KEY (item_id) REFERENCES items (id)
       )
     ''');
-
-    // Optional: Seed initial data immediately
-    await _seedData(db);
   }
 
-  // --- Seed Data ---
-  Future<void> _seedData(Database db) async {
-    await db.insert('items', {
-      'name': 'Apple',
-      'measurement': 'kg',
-      'rate': 2.50,
-    });
-    await db.insert('items', {
-      'name': 'Banana',
-      'measurement': 'dozen',
-      'rate': 1.20,
-    });
-    await db.insert('items', {
-      'name': 'Milk',
-      'measurement': 'liter',
-      'rate': 0.99,
-    });
-    await db.insert('items', {
-      'name': 'Bread',
-      'measurement': 'loaf',
-      'rate': 1.50,
-    });
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await db.execute('ALTER TABLE order_line_items ADD COLUMN rate REAL');
+    }
   }
 
   // --- READ Operations ---
@@ -110,16 +90,7 @@ class DatabaseService {
     final result = await db.rawQuery(
       'SELECT DISTINCT name FROM items ORDER BY name ASC',
     );
-    return result
-        .map(
-          (row) => Item(
-            id: 0,
-            name: row['name'] as String,
-            measurement: '',
-            rate: 0.0,
-          ),
-        )
-        .toList();
+    return result.map((row) => Item.fromMap(row)).toList();
   }
 
   Future<List<FullOrder>> getAllOrders() async {
@@ -141,7 +112,7 @@ class DatabaseService {
       // Fetch Items
       final itemMaps = await db.rawQuery(
         '''
-        SELECT li.item_id, li.quantity, li.amount, i.name, i.rate 
+        SELECT li.item_id, li.quantity, li.amount, li.description, li.rate AS line_rate, i.name 
         FROM order_line_items li
         INNER JOIN items i ON li.item_id = i.id
         WHERE li.order_id = ?
@@ -149,16 +120,18 @@ class DatabaseService {
         [orderId],
       );
 
-      List<CartItem> items = itemMaps
-          .map(
-            (i) => CartItem(
-              itemId: i['item_id'] as int,
-              itemName: i['name'] as String,
-              quantity: i['quantity'] as int,
-              rate: i['rate'] as double,
-            ),
-          )
-          .toList();
+      List<CartItem> items = itemMaps.map((i) {
+        return CartItem(
+          itemId: i['item_id'] as int,
+          itemName: i['name'] as String,
+          unitDetails: i['description'] as String? ?? "",
+          quantity: (i['quantity'] as num).toDouble(),
+          rate:
+              (i['line_rate'] as num?)?.toDouble() ??
+              (i['amount'] as num).toDouble() /
+                  ((i['quantity'] as num).toDouble()),
+        );
+      }).toList();
 
       fullOrders.add(
         FullOrder(
@@ -173,15 +146,13 @@ class DatabaseService {
     return fullOrders;
   }
 
-  // --- HELPER: Find or Create Logic ---
-  // THIS FIXES THE CRASH
+  // --- HELPER ---
   Future<int> _getValidItemId(
     Transaction txn,
     String name,
     double rate,
     String measurement,
   ) async {
-    // Check if exists
     final List<Map<String, dynamic>> maps = await txn.query(
       'items',
       columns: ['id'],
@@ -192,7 +163,6 @@ class DatabaseService {
     if (maps.isNotEmpty) {
       return maps.first['id'] as int;
     } else {
-      // Create new
       return await txn.insert('items', {
         'name': name,
         'rate': rate,
@@ -207,13 +177,11 @@ class DatabaseService {
     final db = await instance.database;
 
     await db.transaction((txn) async {
-      // 1. Insert Order
       final orderId = await txn.insert('orders', {
         'customer_name': order.customerName,
         'created_at': DateTime.now().millisecondsSinceEpoch,
       });
 
-      // 2. Insert Notes (Batch is fine here)
       final batchNotes = txn.batch();
       for (String note in order.notes) {
         batchNotes.insert('order_notes', {
@@ -223,10 +191,7 @@ class DatabaseService {
       }
       await batchNotes.commit(noResult: true);
 
-      // 3. Insert Items (Standard Loop needed for await)
-      // We cannot use batch here because we need to calculate the ID first
       for (CartItem item in order.items) {
-        // Get valid ID (either 5 or newly created 6)
         int validItemId = await _getValidItemId(
           txn,
           item.itemName ?? "Unknown",
@@ -238,7 +203,9 @@ class DatabaseService {
           'order_id': orderId,
           'item_id': validItemId,
           'quantity': item.quantity,
+          'rate': item.rate,
           'amount': item.totalAmount,
+          'description': item.unitDetails,
         });
       }
     });
@@ -249,13 +216,10 @@ class DatabaseService {
     await db.delete('orders', where: 'id = ?', whereArgs: [id]);
   }
 
-  // --- UPDATE Operation ---
-
   Future<void> updateOrder(FullOrder order) async {
     final db = await instance.database;
 
     await db.transaction((txn) async {
-      // 1. Update Header
       await txn.update(
         'orders',
         {'customer_name': order.customerName},
@@ -263,7 +227,6 @@ class DatabaseService {
         whereArgs: [order.id],
       );
 
-      // 2. Clean Slate
       await txn.delete(
         'order_notes',
         where: 'order_id = ?',
@@ -275,7 +238,6 @@ class DatabaseService {
         whereArgs: [order.id],
       );
 
-      // 3. Re-insert Notes
       final batchNotes = txn.batch();
       for (String note in order.notes) {
         batchNotes.insert('order_notes', {
@@ -285,7 +247,6 @@ class DatabaseService {
       }
       await batchNotes.commit(noResult: true);
 
-      // 4. Re-insert Items (Standard Loop)
       for (CartItem item in order.items) {
         int validItemId = await _getValidItemId(
           txn,
@@ -298,7 +259,9 @@ class DatabaseService {
           'order_id': order.id,
           'item_id': validItemId,
           'quantity': item.quantity,
+          'rate': item.rate,
           'amount': item.totalAmount,
+          'description': item.unitDetails,
         });
       }
     });

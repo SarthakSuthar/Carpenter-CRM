@@ -1,43 +1,46 @@
-import 'package:carpenter_crm/app/data/models/app_model.dart'; // Check path
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../../data/models/app_model.dart';
 import '../../data/services/db_service.dart';
 
 class OrderFormController extends GetxController {
   final int? editingId;
 
-  // Text Controllers
+  // --- Text Controllers ---
   final customerNameCtrl = TextEditingController();
   final noteInputCtrl = TextEditingController();
 
   // Line Item Inputs
   final itemNameCtrl = TextEditingController();
   final measurementCtrl = TextEditingController();
+  final unitCtrl = TextEditingController(text: "1");
   final rateCtrl = TextEditingController();
 
-  // UI Helpers (For scrolling to notes)
+  // --- UI Helpers ---
   final ScrollController scrollController = ScrollController();
   final FocusNode noteFocusNode = FocusNode();
 
-  // Observable Data
+  // --- Observables ---
   var addedItems = <CartItem>[].obs;
   var addedNotes = <String>[].obs;
-  var historicItems = <String>[].obs;
+
+  // No historic items anymore (Auto-complete removed)
+
+  // Track which item is being edited (-1 means no edit)
+  var editingItemIndex = (-1).obs;
 
   // Computed Total
   double get totalAmount =>
-      addedItems.fold(0, (sum, item) => sum + item.totalAmount);
+      addedItems.fold(0.0, (sum, item) => sum + item.totalAmount);
 
-  // Initialize with ID from arguments
+  // Initialize
   OrderFormController() : editingId = (Get.arguments as FullOrder?)?.id;
 
   @override
   void onInit() {
     super.onInit();
-    _loadHistory();
     _checkEditMode();
 
-    // Auto-scroll when Notes field gets focus
     noteFocusNode.addListener(() {
       if (noteFocusNode.hasFocus) {
         Future.delayed(Duration(milliseconds: 300), () {
@@ -55,20 +58,15 @@ class OrderFormController extends GetxController {
 
   @override
   void onClose() {
-    // Clean up
     customerNameCtrl.dispose();
     noteInputCtrl.dispose();
     itemNameCtrl.dispose();
     measurementCtrl.dispose();
+    unitCtrl.dispose();
     rateCtrl.dispose();
     scrollController.dispose();
     noteFocusNode.dispose();
     super.onClose();
-  }
-
-  void _loadHistory() async {
-    final items = await DatabaseService.instance.getItems();
-    historicItems.value = items.map((e) => e.name).toSet().toList();
   }
 
   void _checkEditMode() {
@@ -86,8 +84,6 @@ class OrderFormController extends GetxController {
     if (text.isNotEmpty) {
       addedNotes.add(text);
       noteInputCtrl.clear();
-      // Keep focus to add another note easily, or unfocus to hide keyboard
-      // noteFocusNode.requestFocus();
     }
   }
 
@@ -95,56 +91,132 @@ class OrderFormController extends GetxController {
     addedNotes.remove(note);
   }
 
-  // --- Item Logic ---
+  void cancelEdit() {
+    editingItemIndex.value = -1;
+    itemNameCtrl.clear();
+    measurementCtrl.clear();
+    unitCtrl.text = "1";
+    rateCtrl.clear();
+  }
+
+  // --- Item Logic: EDIT ---
+  void editItem(int index) {
+    CartItem item = addedItems[index];
+    editingItemIndex.value = index;
+
+    // 1. Set Rate
+    rateCtrl.text = item.rate % 1 == 0
+        ? item.rate.toInt().toString()
+        : item.rate.toString();
+
+    // 2. Set Name (Clean name)
+    itemNameCtrl.text = item.itemName ?? "";
+
+    // 3. Parse Unit Details
+    String details = item.unitDetails;
+    String size = "";
+    String unit = "1";
+
+    if (details.isNotEmpty) {
+      if (details.contains(" x ")) {
+        List<String> parts = details.split(" x ");
+        String potentialUnit = parts.last;
+        if (double.tryParse(potentialUnit) != null) {
+          unit = potentialUnit;
+          details = details.substring(0, details.lastIndexOf(" x "));
+        }
+      } else if (details.trim().startsWith("x ")) {
+        String potentialUnit = details.trim().substring(2);
+        if (double.tryParse(potentialUnit) != null) {
+          unit = potentialUnit;
+          details = "";
+        }
+      }
+
+      if (details.startsWith("(") && details.endsWith(")")) {
+        size = details.substring(1, details.length - 1);
+      }
+    }
+
+    measurementCtrl.text = size;
+    unitCtrl.text = unit;
+  }
+
+  // --- Item Logic: ADD / UPDATE ---
   void addItem() {
-    if (itemNameCtrl.text.isEmpty ||
-        measurementCtrl.text.isEmpty ||
-        rateCtrl.text.isEmpty) {
+    if (itemNameCtrl.text.isEmpty || rateCtrl.text.isEmpty) {
       Get.snackbar(
         "Missing Info",
-        "Please fill Name, Measure, and Rate",
+        "Please fill Name and Rate",
         backgroundColor: Colors.redAccent,
         colorText: Colors.white,
       );
       return;
     }
 
-    // 1. Parse Measurement (e.g., "30x4" -> 120)
-    double calculatedQty = 0;
+    double area = 1.0;
     String rawMeas = measurementCtrl.text.toLowerCase().replaceAll(' ', '');
+    bool hasSize = rawMeas.isNotEmpty;
 
-    if (rawMeas.contains('x')) {
-      final parts = rawMeas.split('x');
-      double length = double.tryParse(parts[0]) ?? 0;
-      double width = (parts.length > 1) ? (double.tryParse(parts[1]) ?? 0) : 1;
-      calculatedQty = length * width;
-    } else {
-      calculatedQty = double.tryParse(rawMeas) ?? 0;
+    if (hasSize) {
+      if (rawMeas.contains('x')) {
+        final parts = rawMeas.split('x');
+        double length = double.tryParse(parts[0]) ?? 0.0;
+        double width = (parts.length > 1)
+            ? (double.tryParse(parts[1]) ?? 0.0)
+            : 1.0;
+        area = length * width;
+      } else {
+        area = double.tryParse(rawMeas) ?? 0.0;
+      }
     }
 
-    final rate = double.tryParse(rateCtrl.text) ?? 0;
+    double units = double.tryParse(unitCtrl.text) ?? 1.0;
+    double finalQuantity = hasSize ? (area * units) : units;
+    final rate = double.tryParse(rateCtrl.text) ?? 0.0;
 
-    // 2. Add to list
-    String displayName = itemNameCtrl.text;
-    if (rawMeas.contains('x')) {
-      displayName = "$displayName ($rawMeas)";
+    String cleanName = itemNameCtrl.text.trim();
+
+    String details = "";
+    if (hasSize) {
+      if (units != 1) {
+        details = "($rawMeas) x ${unitCtrl.text}";
+      } else {
+        details = "($rawMeas)";
+      }
+    } else {
+      if (units != 1) {
+        details = "x ${unitCtrl.text}";
+      }
     }
 
     final newItem = CartItem(
       itemId: 0,
-      itemName: displayName,
-      quantity: calculatedQty.toInt(),
+      itemName: cleanName,
+      unitDetails: details,
+      quantity: finalQuantity,
       rate: rate,
     );
 
-    addedItems.add(newItem);
+    if (editingItemIndex.value > -1) {
+      addedItems[editingItemIndex.value] = newItem;
+      editingItemIndex.value = -1;
+    } else {
+      addedItems.add(newItem);
+    }
 
     itemNameCtrl.clear();
     measurementCtrl.clear();
+    unitCtrl.text = "1";
     rateCtrl.clear();
+
+    FocusManager.instance.primaryFocus?.unfocus();
   }
 
   void removeItem(int index) {
+    if (index == editingItemIndex.value) {
+      cancelEdit();
+    }
     addedItems.removeAt(index);
   }
 
@@ -159,7 +231,7 @@ class OrderFormController extends GetxController {
     }
 
     final fullOrder = FullOrder(
-      id: editingId, // Essential for Update
+      id: editingId,
       customerName: customerNameCtrl.text,
       notes: addedNotes,
       items: addedItems,
@@ -171,7 +243,6 @@ class OrderFormController extends GetxController {
       await DatabaseService.instance.updateOrder(fullOrder);
     }
 
-    // Pass 'true' back so Home Screen knows to refresh
     Get.back(result: true);
   }
 }

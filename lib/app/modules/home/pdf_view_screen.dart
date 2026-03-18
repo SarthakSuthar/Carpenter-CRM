@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:printing/printing.dart';
 import '../../data/models/app_model.dart';
 import '../../data/services/pdf_service.dart';
@@ -12,7 +11,12 @@ class PdfViewerScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(order.customerName), centerTitle: true),
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        title: Text(order.customerName),
+        backgroundColor: Colors.white,
+        centerTitle: true,
+      ),
       body: PdfPreview(
         // 1. Dynamic Build: Generates the PDF when opened
         build: (format) => PdfService().generateOrderPdf(order),

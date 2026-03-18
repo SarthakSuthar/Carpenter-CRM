@@ -3,6 +3,8 @@ import 'package:get/get.dart';
 import 'order_form_controller.dart';
 
 class OrderFormView extends GetView<OrderFormController> {
+  const OrderFormView({super.key});
+
   InputDecoration _modernInput(String label, {IconData? icon, String? hint}) {
     return InputDecoration(
       labelText: label,
@@ -42,250 +44,310 @@ class OrderFormView extends GetView<OrderFormController> {
         iconTheme: IconThemeData(color: Colors.black87),
         centerTitle: true,
       ),
-      body: SingleChildScrollView(
-        // Bind the scroll controller here
-        controller: controller.scrollController,
-        padding: EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // --- 1. Customer Section ---
-            Text(
-              "CUSTOMER DETAILS",
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: Colors.grey,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          controller: controller.scrollController,
+          padding: EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                "CUSTOMER DETAILS",
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey,
+                ),
               ),
-            ),
-            SizedBox(height: 8),
-            TextField(
-              controller: controller.customerNameCtrl,
-              decoration: _modernInput(
-                "Customer Name",
-                icon: Icons.person_outline,
+              SizedBox(height: 8),
+              TextField(
+                controller: controller.customerNameCtrl,
+                decoration: _modernInput(
+                  "Customer Name",
+                  icon: Icons.person_outline,
+                ),
               ),
-            ),
 
-            SizedBox(height: 24),
+              SizedBox(height: 24),
 
-            // --- 2. Add Item Section ---
-            Text(
-              "ITEMS",
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: Colors.grey,
-              ),
-            ),
-            SizedBox(height: 8),
-            Container(
-              padding: EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
-                    blurRadius: 10,
-                    offset: Offset(0, 4),
+              Obx(
+                () => Text(
+                  controller.editingItemIndex.value == -1
+                      ? "ADD ITEM"
+                      : "EDIT ITEM",
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: controller.editingItemIndex.value == -1
+                        ? Colors.grey
+                        : Colors.blue,
                   ),
-                ],
+                ),
               ),
-              child: Column(
-                children: [
-                  Autocomplete<String>(
-                    optionsBuilder: (TextEditingValue val) {
-                      if (val.text == '') return const Iterable<String>.empty();
-                      return controller.historicItems.where(
-                        (opt) =>
-                            opt.toLowerCase().contains(val.text.toLowerCase()),
-                      );
-                    },
-                    onSelected: (selection) =>
-                        controller.itemNameCtrl.text = selection,
-                    fieldViewBuilder: (ctx, textCtrl, focusNode, onSubmitted) {
-                      if (controller.itemNameCtrl.text != textCtrl.text)
-                        textCtrl.text = controller.itemNameCtrl.text;
-                      textCtrl.addListener(
-                        () => controller.itemNameCtrl.text = textCtrl.text,
-                      );
+              SizedBox(height: 8),
 
-                      return TextField(
-                        controller: textCtrl,
-                        focusNode: focusNode,
-                        decoration: _modernInput(
-                          "Item Name",
-                          icon: Icons.search,
-                        ),
-                      );
-                    },
-                  ),
-                  SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 2,
-                        child: TextField(
-                          controller: controller.measurementCtrl,
-                          decoration: _modernInput("Size", hint: "e.g. 30x4"),
-                        ),
-                      ),
-                      SizedBox(width: 10),
-                      Expanded(
-                        flex: 2,
-                        child: TextField(
-                          controller: controller.rateCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: _modernInput(
-                            "Rate",
-                            icon: Icons.attach_money,
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: 10),
-                      Container(
-                        height: 50,
-                        width: 50,
-                        decoration: BoxDecoration(
-                          color: Colors.blue.shade700,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: IconButton(
-                          icon: Icon(Icons.add, color: Colors.white),
-                          onPressed: controller.addItem,
-                        ),
+              Obx(
+                () => Container(
+                  padding: EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: controller.editingItemIndex.value != -1
+                        ? Border.all(
+                            color: Colors.blue.withOpacity(0.5),
+                            width: 1.5,
+                          )
+                        : null,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.05),
+                        blurRadius: 10,
+                        offset: Offset(0, 4),
                       ),
                     ],
                   ),
-                ],
-              ),
-            ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Changed to Standard TextField (No Autocomplete)
+                      TextField(
+                        controller: controller.itemNameCtrl,
+                        decoration: _modernInput(
+                          "Item Name",
+                          icon: Icons.shopping_bag_outlined,
+                        ),
+                      ),
 
-            SizedBox(height: 16),
+                      SizedBox(height: 12),
 
-            // --- 3. Items List ---
-            Obx(() {
-              if (controller.addedItems.isEmpty) return SizedBox.shrink();
-              return Column(
-                children: List.generate(controller.addedItems.length, (index) {
-                  final item = controller.addedItems[index];
-                  return Container(
-                    margin: EdgeInsets.only(bottom: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.grey.shade200),
-                    ),
-                    child: ListTile(
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
+                      TextField(
+                        controller: controller.unitCtrl,
+                        keyboardType: TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: _modernInput("Quantity (Nos)", hint: "1"),
                       ),
-                      title: Text(
-                        item.itemName ?? "Item",
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      subtitle: Text(
-                        "${item.quantity} sq/ft  ×  ${item.rate}",
-                        style: TextStyle(color: Colors.grey[600]),
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
+
+                      SizedBox(height: 12),
+
+                      Row(
                         children: [
-                          Text(
-                            "₹${item.totalAmount.toStringAsFixed(0)}",
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                              color: Colors.green[700],
+                          Expanded(
+                            flex: 2,
+                            child: TextField(
+                              controller: controller.measurementCtrl,
+                              decoration: _modernInput(
+                                "Size (Opt.)",
+                                hint: "30x4",
+                              ),
                             ),
                           ),
                           SizedBox(width: 8),
-                          IconButton(
-                            icon: Icon(
-                              Icons.remove_circle_outline,
-                              color: Colors.red[300],
+                          Expanded(
+                            flex: 2,
+                            child: TextField(
+                              controller: controller.rateCtrl,
+                              keyboardType: TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                              decoration: _modernInput(
+                                "Rate",
+                                icon: Icons.attach_money,
+                              ),
                             ),
-                            onPressed: () => controller.removeItem(index),
+                          ),
+                          SizedBox(width: 8),
+
+                          if (controller.editingItemIndex.value != -1) ...[
+                            Container(
+                              height: 50,
+                              width: 50,
+                              decoration: BoxDecoration(
+                                color: Colors.red.shade100,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: IconButton(
+                                icon: Icon(Icons.close, color: Colors.red),
+                                onPressed: controller.cancelEdit,
+                              ),
+                            ),
+                            SizedBox(width: 8),
+                          ],
+
+                          Container(
+                            height: 50,
+                            width: 50,
+                            decoration: BoxDecoration(
+                              color: controller.editingItemIndex.value == -1
+                                  ? Colors.blue.shade700
+                                  : Colors.green.shade600,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: IconButton(
+                              icon: Icon(
+                                controller.editingItemIndex.value == -1
+                                    ? Icons.add
+                                    : Icons.check,
+                                color: Colors.white,
+                              ),
+                              onPressed: controller.addItem,
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                  );
-                }),
-              );
-            }),
-
-            SizedBox(height: 24),
-
-            // --- 4. Notes Section ---
-            Text(
-              "NOTES",
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: Colors.grey,
+                    ],
+                  ),
+                ),
               ),
-            ),
-            SizedBox(height: 8),
-            Container(
-              padding: EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.shade300),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: controller.noteInputCtrl,
-                      focusNode: controller.noteFocusNode, // Attached Node
-                      decoration: InputDecoration(
-                        hintText: "Add a note...",
-                        border: InputBorder.none,
-                        contentPadding: EdgeInsets.symmetric(horizontal: 16),
+
+              SizedBox(height: 16),
+
+              Obx(() {
+                if (controller.addedItems.isEmpty) return SizedBox.shrink();
+                return Column(
+                  children: List.generate(controller.addedItems.length, (
+                    index,
+                  ) {
+                    final item = controller.addedItems[index];
+                    final isEditing =
+                        controller.editingItemIndex.value == index;
+
+                    return GestureDetector(
+                      onTap: () => controller.editItem(index),
+                      child: Container(
+                        margin: EdgeInsets.only(bottom: 8),
+                        decoration: BoxDecoration(
+                          color: isEditing ? Colors.blue.shade50 : Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isEditing
+                                ? Colors.blue.shade300
+                                : Colors.grey.shade200,
+                            width: isEditing ? 1.5 : 1,
+                          ),
+                        ),
+                        child: ListTile(
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 4,
+                          ),
+                          title: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.itemName ?? "Item",
+                                style: TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                              // Display SIZE info here
+                              if (item.unitDetails.isNotEmpty)
+                                Text(
+                                  item.unitDetails,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.blueGrey,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          subtitle: Text(
+                            "${item.quantity % 1 == 0 ? item.quantity.toInt() : item.quantity.toStringAsFixed(2)} sq/ft  ×  ${item.rate}",
+                            style: TextStyle(color: Colors.grey[600]),
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                "₹${item.totalAmount.toStringAsFixed(2)}",
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                  color: Colors.green[700],
+                                ),
+                              ),
+                              SizedBox(width: 8),
+                              IconButton(
+                                icon: Icon(
+                                  Icons.remove_circle_outline,
+                                  color: Colors.red[300],
+                                ),
+                                onPressed: () => controller.removeItem(index),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                      onSubmitted: (_) => controller.addNote(),
-                    ),
-                  ),
-                  IconButton(
-                    icon: Icon(Icons.send, color: Colors.blue),
-                    onPressed: controller.addNote,
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: 10),
-            Obx(
-              () => Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: controller.addedNotes.map((note) {
-                  return Chip(
-                    label: Text(note),
-                    backgroundColor: Colors.blue.shade50,
-                    labelStyle: TextStyle(color: Colors.blue.shade900),
-                    deleteIcon: Icon(Icons.close, size: 18),
-                    onDeleted: () => controller.removeNote(note),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    side: BorderSide.none,
-                  );
-                }).toList(),
-              ),
-            ),
+                    );
+                  }),
+                );
+              }),
 
-            // Extra spacing to ensure notes are visible above the bottom sheet
-            // when keyboard is open
-            SizedBox(height: 150),
-          ],
+              SizedBox(height: 24),
+
+              Text(
+                "NOTES",
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey,
+                ),
+              ),
+              SizedBox(height: 8),
+              Container(
+                padding: EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.grey.shade300),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: controller.noteInputCtrl,
+                        focusNode: controller.noteFocusNode,
+                        decoration: InputDecoration(
+                          hintText: "Add a note...",
+                          border: InputBorder.none,
+                          contentPadding: EdgeInsets.symmetric(horizontal: 16),
+                        ),
+                        onSubmitted: (_) => controller.addNote(),
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.send, color: Colors.blue),
+                      onPressed: controller.addNote,
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: 10),
+              Obx(
+                () => Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: controller.addedNotes.map((note) {
+                    return Chip(
+                      label: Text(note),
+                      backgroundColor: Colors.blue.shade50,
+                      labelStyle: TextStyle(color: Colors.blue.shade900),
+                      deleteIcon: Icon(Icons.close, size: 18),
+                      onDeleted: () => controller.removeNote(note),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      side: BorderSide.none,
+                    );
+                  }).toList(),
+                ),
+              ),
+
+              SizedBox(height: 150),
+            ],
+          ),
         ),
       ),
 
-      // --- Bottom Total & Save Bar ---
       bottomSheet: Container(
         padding: EdgeInsets.all(20),
         decoration: BoxDecoration(

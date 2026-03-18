@@ -1,4 +1,4 @@
-package com.example.carpenter_crm
+package com.sarthaksuthardev.carpentercrm
 
 import io.flutter.embedding.android.FlutterActivity
 

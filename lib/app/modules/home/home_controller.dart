@@ -2,8 +2,6 @@ import 'package:carpenter_crm/app/data/models/app_model.dart';
 import 'package:carpenter_crm/app/modules/home/pdf_view_screen.dart';
 import 'package:get/get.dart';
 import '../../data/services/db_service.dart';
-import '../../data/services/pdf_service.dart';
-import 'package:printing/printing.dart';
 import '../../routes/app_routes.dart';
 
 class HomeController extends GetxController {

@@ -1,5 +1,6 @@
 import 'package:carpenter_crm/app/data/models/app_model.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:intl/intl.dart';
@@ -8,25 +9,33 @@ class PdfService {
   Future<Uint8List> generateOrderPdf(FullOrder order) async {
     final pdf = pw.Document();
 
-    // 1. Formatting - Using symbol '₹' explicitly
+    // 1. Formatting
     final currency = NumberFormat.currency(
       locale: 'en_IN',
-      symbol: '₹',
-      decimalDigits: 0,
+      symbol: '\u20B9', // Unicode for ₹
+      decimalDigits: 2,
     );
+
     final dateFormat = DateFormat('dd MMM yyyy');
 
-    // 2. Load Assets (Logo & Fonts)
+    String formatQty(double q) {
+      return (q % 1 == 0) ? q.toInt().toString() : q.toString();
+    }
+
+    // 2. Load Assets
     Uint8List? imageBytes;
-    pw.Font fontRegular;
-    pw.Font fontBold;
+    pw.Font? fontRegular;
+    pw.Font? fontBold;
+    bool fontLoadError = false;
 
     try {
-      // Load Logo
-      final logoData = await rootBundle.load("assets/logo.png");
-      imageBytes = logoData.buffer.asUint8List();
+      try {
+        final logoData = await rootBundle.load("assets/logo.png");
+        imageBytes = logoData.buffer.asUint8List();
+      } catch (_) {
+        debugPrint("Logo not found");
+      }
 
-      // Load Fonts (Crucial for Rupee Symbol)
       final fontDataReg = await rootBundle.load(
         "assets/fonts/Roboto-Italic-VariableFont_wdth,wght.ttf",
       );
@@ -37,24 +46,23 @@ class PdfService {
       fontRegular = pw.Font.ttf(fontDataReg);
       fontBold = pw.Font.ttf(fontDataBold);
     } catch (e) {
-      // Fallback if fonts are missing (Rupee won't work, but app won't crash)
-      // print("Error loading assets: $e");
-      imageBytes = null;
+      debugPrint("FONT ERROR: $e");
+      fontLoadError = true;
       fontRegular = pw.Font.courier();
       fontBold = pw.Font.courierBold();
     }
 
-    // 3. Define Styles using the Custom Font
+    // 3. Define Styles
     final styleRegular = pw.TextStyle(font: fontRegular, fontSize: 10);
     final styleBold = pw.TextStyle(font: fontBold, fontSize: 10);
     final styleTitle = pw.TextStyle(font: fontBold, fontSize: 18);
     final styleSubTitle = pw.TextStyle(font: fontBold, fontSize: 14);
+    final styleMoney = pw.TextStyle(font: fontBold, fontSize: 10);
 
     pdf.addPage(
       pw.Page(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
-        // Apply theme to entire page
         theme: pw.ThemeData.withFont(base: fontRegular, bold: fontBold),
         build: (pw.Context context) {
           return pw.Container(
@@ -63,6 +71,17 @@ class PdfService {
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
+                if (fontLoadError)
+                  pw.Container(
+                    color: PdfColors.red100,
+                    padding: const pw.EdgeInsets.all(5),
+                    margin: const pw.EdgeInsets.only(bottom: 10),
+                    child: pw.Text(
+                      "ERROR: Fonts not loaded. Check pubspec.yaml. Rupee symbol will not show.",
+                      style: pw.TextStyle(color: PdfColors.red),
+                    ),
+                  ),
+
                 // --- HEADER ---
                 pw.Row(
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -85,8 +104,8 @@ class PdfService {
                       crossAxisAlignment: pw.CrossAxisAlignment.end,
                       children: [
                         pw.Container(
-                          width: 100,
-                          height: 100,
+                          width: 80,
+                          height: 80,
                           margin: const pw.EdgeInsets.only(bottom: 8),
                           decoration: pw.BoxDecoration(
                             border: imageBytes == null
@@ -130,7 +149,7 @@ class PdfService {
                           align: pw.TextAlign.center,
                         ),
                         _buildCell(
-                          "Size",
+                          "Qty",
                           style: styleBold,
                           align: pw.TextAlign.center,
                         ),
@@ -149,23 +168,40 @@ class PdfService {
                     ...order.items.map((item) {
                       return pw.TableRow(
                         children: [
-                          _buildCell(
-                            item.itemName ?? "Item",
-                            style: styleRegular,
+                          // Modified: Shows Name AND Size (Unit Details)
+                          pw.Padding(
+                            padding: const pw.EdgeInsets.all(6),
+                            child: pw.Column(
+                              crossAxisAlignment: pw.CrossAxisAlignment.start,
+                              children: [
+                                pw.Text(
+                                  item.itemName ?? "Item",
+                                  style: styleRegular,
+                                ),
+                                if (item.unitDetails.isNotEmpty)
+                                  pw.Text(
+                                    item.unitDetails,
+                                    style: styleRegular.copyWith(
+                                      fontSize: 9,
+                                      color: PdfColors.grey700,
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
                           _buildCell(
-                            item.quantity.toString(),
+                            formatQty(item.quantity),
                             style: styleRegular,
                             align: pw.TextAlign.center,
                           ),
                           _buildCell(
                             currency.format(item.rate),
-                            style: styleRegular,
+                            style: styleMoney,
                             align: pw.TextAlign.right,
                           ),
                           _buildCell(
                             currency.format(item.totalAmount),
-                            style: styleRegular,
+                            style: styleMoney,
                             align: pw.TextAlign.right,
                           ),
                         ],
@@ -219,7 +255,6 @@ class PdfService {
                           children: [
                             pw.Text("Total Amount", style: styleBold),
                             pw.SizedBox(height: 4),
-                            // Grand Total with Rupee Symbol
                             pw.Text(
                               currency.format(order.grandTotal),
                               style: styleTitle,

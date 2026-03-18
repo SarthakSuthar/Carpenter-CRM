@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:intl/intl.dart';
 import 'home_controller.dart';
 
 class HomeView extends GetView<HomeController> {
+  const HomeView({super.key});
+
   @override
   Widget build(BuildContext context) {
-    final currency = NumberFormat.simpleCurrency(decimalDigits: 0);
-
     return Scaffold(
-      appBar: AppBar(title: Text("Orders"), centerTitle: true, elevation: 0),
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        title: Text("Orders"),
+        backgroundColor: Colors.white,
+        centerTitle: true,
+        elevation: 0,
+      ),
 
       // The "Add New" Button
       floatingActionButton: FloatingActionButton.extended(
@@ -19,10 +24,12 @@ class HomeView extends GetView<HomeController> {
       ),
 
       body: Obx(() {
-        if (controller.isLoading.value)
+        if (controller.isLoading.value) {
           return Center(child: CircularProgressIndicator());
-        if (controller.orders.isEmpty)
+        }
+        if (controller.orders.isEmpty) {
           return Center(child: Text("No orders found"));
+        }
 
         return ListView.builder(
           padding: EdgeInsets.only(bottom: 80), // Space for FAB
@@ -70,11 +77,12 @@ class HomeView extends GetView<HomeController> {
                 );
               },
               child: Card(
+                color: Colors.white,
                 margin: EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 child: ListTile(
                   leading: CircleAvatar(
-                    child: Text("${index + 1}"),
                     backgroundColor: Colors.blue[100],
+                    child: Text("${index + 1}"),
                   ),
                   title: Text(
                     order.customerName,
